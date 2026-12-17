@@ -21,10 +21,9 @@ button.sec{background:#e6ece9;color:#14201b}.alert{background:#fff3cd;border:1px
 <label>Nome<input id="name" placeholder="Ex.: PlayStation 5"></label>
 <label>Alertar se ficar abaixo de (R$)<input id="threshold" type="number" step="0.01" placeholder="3000"></label>
 <label>Verificar a cada (minutos)<input id="interval" type="number" value="60" min="5"></label>
-<label>Links dos produtos nas lojas (um por linha)<textarea id="urls" rows="3" placeholder="https://www.loja.com.br/produto"></textarea></label>
 <button onclick="createMonitor()">Começar a monitorar</button>
 <button class="sec" onclick="Notification.requestPermission()">Permitir notificações neste aparelho</button>
-<p class="muted">Cole o link da página do produto em cada loja que quiser acompanhar. O servidor lê o preço publicado na página.</p>
+<p class="muted">É só digitar o produto ou serviço e o limite: o app procura sozinho nas lojas e comparadores, sem precisar de link nenhum.</p>
 </section>
 <section id="list"></section>
 </main>
@@ -44,17 +43,14 @@ async function load(){
  document.getElementById('list').innerHTML=db.monitors.map(m=>`<div class="card">
   <h3>${m.name} ${m.active?'🟢 monitorando':'⏸️ parado'}</h3>
   <div class="price">${fmt(m.lastPrice)}</div>
-  <p class="muted">Alerta abaixo de ${fmt(m.threshold)} · a cada ${m.intervalMinutes} min · última verificação: ${m.lastCheckAt?new Date(m.lastCheckAt).toLocaleString('pt-BR'):'ainda não'}${m.urls.length?'':'<br>⚠️ Adicione links de lojas para ele começar a buscar.'}</p>
+  <p class="muted">Alerta abaixo de ${fmt(m.threshold)} · a cada ${m.intervalMinutes} min · última verificação: ${m.lastCheckAt?new Date(m.lastCheckAt).toLocaleString('pt-BR'):'ainda não'}</p>
   ${m.lastUrl?`<a href="${m.lastUrl}" target="_blank">Menor preço encontrado</a><br>`:''}
-  <label>Links das lojas (um por linha)<textarea id="u-${m.id}" rows="2">${m.urls.join('\n')}</textarea></label>
-  <button onclick="saveUrls('${m.id}')">Salvar links</button>
   <button class="sec" onclick="act('${m.id}','check')">Verificar agora</button>
   <button class="sec" onclick="act('${m.id}','toggle')">${m.active?'Parar':'Retomar'}</button>
   <button class="sec" onclick="del('${m.id}')">Excluir</button></div>`).join('')||'<p>Nenhuma busca ainda.</p>';
 }
-async function createMonitor(){await api('/api/monitors',{method:'POST',body:JSON.stringify({name:nameEl.value,threshold:+thresholdEl.value,intervalMinutes:+intervalEl.value,urls:urlsEl.value.split('\n').map(s=>s.trim()).filter(Boolean)})});load();}
-const nameEl=document.getElementById('name'),thresholdEl=document.getElementById('threshold'),intervalEl=document.getElementById('interval'),urlsEl=document.getElementById('urls');
-async function saveUrls(id){await api('/api/monitors/'+id,{method:'PATCH',body:JSON.stringify({urls:document.getElementById('u-'+id).value.split('\n').map(s=>s.trim()).filter(Boolean)})});load();}
+async function createMonitor(){await api('/api/monitors',{method:'POST',body:JSON.stringify({name:nameEl.value,threshold:+thresholdEl.value,intervalMinutes:+intervalEl.value,urls:[]})});load();}
+const nameEl=document.getElementById('name'),thresholdEl=document.getElementById('threshold'),intervalEl=document.getElementById('interval');
 async function act(id,a){await api(`/api/monitors/${id}/${a}`,{method:'POST'});load();}
 async function del(id){if(confirm('Excluir esta busca?')){await api('/api/monitors/'+id,{method:'DELETE'});load();}}
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
