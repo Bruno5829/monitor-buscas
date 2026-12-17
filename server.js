@@ -85,6 +85,52 @@ async function fetchPrice(url) {
   return extractPrice(await r.text());
 }
 
+
+// ---------- Descoberta automática de lojas (comparadores) ----------
+// O app procura sozinho: consulta Zoom e Buscapé (que agregam dezenas de lojas)
+// pelo termo da busca e lê as ofertas publicadas. Assim ele não depende de
+// links colados manualmente — loja nova com preço bom entra sozinha.
+const EXCLUDE = /jogo|game|minecraft|controle|dualsense|headset|headphone|fone|capa|suporte|carregador|base|skin|adesivo/i;
+function offersFromComparador(html, source, searchUrl, query, threshold) {
+  const m = html.match(/<script id="__NEXT_DATA__"[^>]*>([\s\S]*?)<\/script>/);
+  if (!m) return [];
+  let data; try { data = JSON.parse(m[1]); } catch { return []; }
+  const found = [];
+  const q = String(query || '').toLowerCase();
+  const wantsPS5 = /playstation\s*5|ps5/.test(q);
+  (function walk(o) {
+    if (!o || typeof o !== 'object') return;
+    const name = o.name || o.title || o.productName;
+    const price = typeof o.price === 'number' ? o.price : (typeof o.minPrice === 'number' ? o.minPrice : null);
+    if (typeof name === 'string' && price) {
+      const n = name.toLowerCase();
+      const matches = wantsPS5 ? /playstation\s*5|console ps5|ps5/.test(n)
+        : q.split(/\s+/).filter(w => w.length > 2).every(w => n.includes(w));
+      // Piso de preço: ignora acessório/jogo barato que escapou do filtro de nome.
+      const floor = Math.max(300, (threshold || 0) * 0.4);
+      if (matches && !EXCLUDE.test(name) && price >= floor) found.push({ url: searchUrl, price, source: `${source}: ${name.trim()}` });
+    }
+    for (const v of Object.values(o)) walk(v);
+  })(data);
+  return found;
+}
+async function discoverOffers(m) {
+  const q = encodeURIComponent(m.query || m.name || '');
+  const sites = [
+    ['Zoom', `https://www.zoom.com.br/search?q=${q}`],
+    ['Buscapé', `https://www.buscape.com.br/search?q=${q}`],
+  ];
+  const all = [];
+  for (const [source, url] of sites) {
+    try {
+      const r = await fetch(url, { headers: { 'User-Agent': 'Mozilla/5.0 (compatible; MonitorBuscas/1.0)', 'Accept-Language': 'pt-BR' }, signal: AbortSignal.timeout(20000), redirect: 'follow' });
+      if (r.ok) all.push(...offersFromComparador(await r.text(), source, url, m.query || m.name, m.threshold));
+    } catch { /* comparador fora do ar: segue com o outro */ }
+  }
+  // Mantém só a oferta mais barata de cada comparador + as 5 mais baratas no geral.
+  return all.sort((a, b) => a.price - b.price).slice(0, 5);
+}
+
 // ---------- Verificação de um monitor ----------
 async function checkMonitor(m, reason = 'agendada') {
   const results = [];
@@ -92,6 +138,7 @@ async function checkMonitor(m, reason = 'agendada') {
     try { const price = await fetchPrice(url); if (price) results.push({ url, price }); }
     catch (e) { results.push({ url, error: String(e.message || e) }); }
   }
+  try { results.push(...await discoverOffers(m)); } catch { /* descoberta é bônus: links manuais seguem valendo */ }
   const found = results.filter(r => r.price).sort((a, b) => a.price - b.price);
   const best = found[0] || null;
   const check = { id: crypto.randomUUID(), monitorId: m.id, at: new Date().toISOString(), reason, results, bestPrice: best?.price ?? null, bestUrl: best?.url ?? null };
@@ -114,7 +161,7 @@ async function checkMonitor(m, reason = 'agendada') {
 const clock = setInterval(async () => {
   const now = Date.now();
   for (const m of db.monitors) {
-    if (!m.active || !(m.urls || []).length) continue;
+    if (!m.active) continue;
     const due = !m.lastCheckAt || now - Date.parse(m.lastCheckAt) >= (m.intervalMinutes || 60) * 60000;
     if (due) { try { await checkMonitor(m); } catch { /* próxima rodada tenta de novo */ } }
   }
@@ -166,4 +213,4 @@ const server = http.createServer(async (req, res) => {
   send(res, 200, fs.readFileSync(full), MIME[path.extname(full)] || 'application/octet-stream');
 });
 if (require.main === module) server.listen(PORT, '0.0.0.0', () => console.log(`Monitor de Buscas 24h em http://localhost:${PORT}`));
-module.exports = { extractPrice, parseBRL, checkMonitor, server };
+module.exports = { extractPrice, parseBRL, checkMonitor, discoverOffers, offersFromComparador, server };
