@@ -1,0 +1,17 @@
+# Monitor de Buscas 24h — Blueprint do Render (plano gratuito)
+# No Render: New > Blueprint > escolha este repositório. Ele cria o serviço sozinho.
+services:
+  - type: web
+    name: monitor-buscas-24h
+    runtime: node
+    plan: free
+    buildCommand: npm install
+    startCommand: node server.js
+    healthCheckPath: /healthz
+    envVars:
+      - key: ACCESS_TOKEN
+        generateValue: true   # o Render gera um token; veja em Environment no painel
+      - key: PS5_THRESHOLD
+        value: "3000"
+      - key: PS5_URLS
+        sync: false           # cole os links das lojas (separados por vírgula) ou deixe p/ depois

@@ -1,0 +1,14 @@
+{
+  "name": "monitor-buscas-24h",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Monitor de preços independente (PWA + servidor), sem Muse",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

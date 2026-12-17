@@ -1,0 +1,62 @@
+<!doctype html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Monitor de Buscas 24h</title>
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="theme-color" content="#0b3d2e">
+<link rel="apple-touch-icon" href="icon-192.png">
+<style>
+body{font-family:system-ui,sans-serif;margin:0;background:#f4f6f5;color:#14201b}
+header{background:#0b3d2e;color:#fff;padding:20px}main{max-width:760px;margin:auto;padding:16px}
+.card{background:#fff;border-radius:14px;padding:16px;margin:12px 0;box-shadow:0 1px 4px #0002}
+input,textarea{width:100%;box-sizing:border-box;padding:10px;margin:4px 0 10px;border:1px solid #bbb;border-radius:8px}
+button{background:#0b3d2e;color:#fff;border:0;border-radius:8px;padding:10px 14px;margin:4px 4px 0 0;cursor:pointer}
+button.sec{background:#e6ece9;color:#14201b}.alert{background:#fff3cd;border:1px solid #e6c200}
+.price{font-size:1.5em;font-weight:700}.muted{color:#5a6b63;font-size:.9em}
+</style></head><body>
+<header><h1>🔎 Monitor de Buscas 24h</h1><p>App independente: quem busca é o servidor dele, 24 horas, até você mandar parar.</p></header>
+<main>
+<section id="alerts"></section>
+<section class="card"><h2>Nova busca</h2>
+<label>Nome<input id="name" placeholder="Ex.: PlayStation 5"></label>
+<label>Alertar se ficar abaixo de (R$)<input id="threshold" type="number" step="0.01" placeholder="3000"></label>
+<label>Verificar a cada (minutos)<input id="interval" type="number" value="60" min="5"></label>
+<label>Links dos produtos nas lojas (um por linha)<textarea id="urls" rows="3" placeholder="https://www.loja.com.br/produto"></textarea></label>
+<button onclick="createMonitor()">Começar a monitorar</button>
+<button class="sec" onclick="Notification.requestPermission()">Permitir notificações neste aparelho</button>
+<p class="muted">Cole o link da página do produto em cada loja que quiser acompanhar. O servidor lê o preço publicado na página.</p>
+</section>
+<section id="list"></section>
+</main>
+<script>
+const token=localStorage.getItem('token')||'';
+const H={'Content-Type':'application/json',...(token?{'x-access-token':token}:{})};
+const fmt=v=>v==null?'—':v.toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+let seenAlerts=new Set(JSON.parse(localStorage.getItem('seenAlerts')||'[]'));
+async function api(p,opt={}){const r=await fetch(p,{headers:H,...opt});if(r.status===401){const t=prompt('Token de acesso:');if(t){localStorage.setItem('token',t);location.reload();}}return r.json();}
+async function load(){
+ const db=await api('/api/state');
+ document.getElementById('alerts').innerHTML=db.alerts.filter(a=>!a.read).map(a=>
+  `<div class="card alert"><b>🚨 ${a.name} abaixo do limite!</b><br><span class="price">${fmt(a.price)}</span> (limite ${fmt(a.threshold)})<br><a href="${a.url}" target="_blank">Abrir na loja</a></div>`).join('');
+ for(const a of db.alerts){if(!seenAlerts.has(a.id)){seenAlerts.add(a.id);
+   if(Notification.permission==='granted')new Notification(`${a.name}: ${fmt(a.price)}`,{body:`Abaixo do seu limite de ${fmt(a.threshold)}`});}}
+ localStorage.setItem('seenAlerts',JSON.stringify([...seenAlerts]));
+ document.getElementById('list').innerHTML=db.monitors.map(m=>`<div class="card">
+  <h3>${m.name} ${m.active?'🟢 monitorando':'⏸️ parado'}</h3>
+  <div class="price">${fmt(m.lastPrice)}</div>
+  <p class="muted">Alerta abaixo de ${fmt(m.threshold)} · a cada ${m.intervalMinutes} min · última verificação: ${m.lastCheckAt?new Date(m.lastCheckAt).toLocaleString('pt-BR'):'ainda não'}${m.urls.length?'':'<br>⚠️ Adicione links de lojas para ele começar a buscar.'}</p>
+  ${m.lastUrl?`<a href="${m.lastUrl}" target="_blank">Menor preço encontrado</a><br>`:''}
+  <label>Links das lojas (um por linha)<textarea id="u-${m.id}" rows="2">${m.urls.join('\n')}</textarea></label>
+  <button onclick="saveUrls('${m.id}')">Salvar links</button>
+  <button class="sec" onclick="act('${m.id}','check')">Verificar agora</button>
+  <button class="sec" onclick="act('${m.id}','toggle')">${m.active?'Parar':'Retomar'}</button>
+  <button class="sec" onclick="del('${m.id}')">Excluir</button></div>`).join('')||'<p>Nenhuma busca ainda.</p>';
+}
+async function createMonitor(){await api('/api/monitors',{method:'POST',body:JSON.stringify({name:nameEl.value,threshold:+thresholdEl.value,intervalMinutes:+intervalEl.value,urls:urlsEl.value.split('\n').map(s=>s.trim()).filter(Boolean)})});load();}
+const nameEl=document.getElementById('name'),thresholdEl=document.getElementById('threshold'),intervalEl=document.getElementById('interval'),urlsEl=document.getElementById('urls');
+async function saveUrls(id){await api('/api/monitors/'+id,{method:'PATCH',body:JSON.stringify({urls:document.getElementById('u-'+id).value.split('\n').map(s=>s.trim()).filter(Boolean)})});load();}
+async function act(id,a){await api(`/api/monitors/${id}/${a}`,{method:'POST'});load();}
+async function del(id){if(confirm('Excluir esta busca?')){await api('/api/monitors/'+id,{method:'DELETE'});load();}}
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js');
+load();setInterval(load,60000);
+</script></body></html>
