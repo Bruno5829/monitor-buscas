@@ -1,0 +1,11 @@
+name: Despertador do Monitor de Buscas
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Acordar o app no Render
+        run: curl -fsS --max-time 60 https://monitor-buscas-24h.onrender.com/healthz
