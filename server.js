@@ -186,7 +186,7 @@ const server = http.createServer(async (req, res) => {
     if (req.method === 'POST' && u.pathname === '/api/monitors') {
       const b = await body(req);
       const m = { id: crypto.randomUUID(), name: String(b.name || 'Busca'), query: String(b.query || b.name || ''), threshold: Number(b.threshold) || 0, intervalMinutes: Math.max(5, Number(b.intervalMinutes) || 60), active: true, urls: Array.isArray(b.urls) ? b.urls.filter(x => /^https?:\/\//.test(x)) : [], createdAt: new Date().toISOString(), lastCheckAt: null, lastPrice: null, lastUrl: null };
-      db.monitors.unshift(m); save(); return send(res, 201, m);
+      db.monitors.unshift(m); save(); checkMonitor(m, 'criação').catch(() => {}); return send(res, 201, m);
     }
     const match = u.pathname.match(/^\/api\/monitors\/([\w-]+)(\/(check|toggle))?$/);
     if (match) {
